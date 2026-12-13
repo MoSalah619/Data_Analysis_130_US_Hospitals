@@ -117,8 +117,8 @@ lien_y <- do.call(rbind, lapply(var_na, function(v) {
   manq <- is.na(train[[v]])
   data.frame(variable = v,
              pct_NA = round(100 * mean(manq), 1),
-             readm_si_NA  = round(100 * mean(train$y[manq]  == "Oui"), 2),
-             readm_si_obs = round(100 * mean(train$y[!manq] == "Oui"), 2),
+             readm_si_NA  = round(100 * mean(train$y[manq]  == "Yes"), 2),
+             readm_si_obs = round(100 * mean(train$y[!manq] == "Yes"), 2),
              p_value = signif(chisq.test(table(manq, train$y))$p.value, 3))
 }))
 cat("\nTaux de réadmission (%) selon que la variable est manquante ou observée :\n")
@@ -128,7 +128,7 @@ print(lien_y, row.names = FALSE)
 #     Régression logistique de l'indicatrice de NA sur des variables complètes.
 vars_completes <- c("age", "gender", "time_in_hospital", "num_lab_procedures",
                     "num_procedures", "num_medications", "number_inpatient",
-                    "number_emergency", "number_diagnoses", "A1C_mesure",
+                    "number_emergency", "number_diagnoses", "A1C_tested",
                     "diabetesMed", "change", "y")
 vars_completes <- vars_completes[colSums(is.na(train[, vars_completes])) == 0]
 test_mar <- list()
@@ -153,8 +153,8 @@ cc_train <- complete.cases(train[, var_na]); cc_test <- complete.cases(test[, va
 train_cc <- train[cc_train, ]; test_cc <- test[cc_test, ]
 cat("\nCas complets : apprentissage", nrow(train_cc), "/", nrow(train),
     sprintf("(%.1f %%)", 100 * mean(cc_train)),
-    "| réadmis :", round(100 * mean(train_cc$y == "Oui"), 2), "% contre",
-    round(100 * mean(train$y == "Oui"), 2), "% au total\n")
+    "| réadmis :", round(100 * mean(train_cc$y == "Yes"), 2), "% contre",
+    round(100 * mean(train$y == "Yes"), 2), "% au total\n")
 # Variante raisonnable : supprimer les lignes avec NA SAUF pour payer_code et
 # medical_specialty (trop de NA) qu'on retire alors comme variables.
 
@@ -163,7 +163,7 @@ cat("\nCas complets : apprentissage", nrow(train_cc), "/", nrow(train),
 # -----------------------------------------------------------------------------
 ajoute_modalite_na <- function(d, vars) {
   for (v in vars) {
-    x <- as.character(d[[v]]); x[is.na(x)] <- "Manquant"
+    x <- as.character(d[[v]]); x[is.na(x)] <- "Missing"
     d[[v]] <- factor(x)
   }
   d

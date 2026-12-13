@@ -92,8 +92,8 @@ noter("3. Hors décès / soins palliatifs", diab)
 # 4. Variable réponse
 # -----------------------------------------------------------------------------
 diab$readmitted3 <- factor(diab$readmitted, levels = c("NO", ">30", "<30"))
-diab$y <- factor(ifelse(diab$readmitted == "<30", "Oui", "Non"),
-                 levels = c("Non", "Oui"))
+diab$y <- factor(ifelse(diab$readmitted == "<30", "Yes", "No"),
+                 levels = c("No", "Yes"))
 diab$readmitted <- NULL
 cat("\nRéponse y (réadmission < 30 jours) :\n")
 print(table(diab$y)); print(round(prop.table(table(diab$y)), 3))
@@ -104,8 +104,8 @@ print(table(diab$y)); print(round(prop.table(table(diab$y)), 3))
 #     l'apprentissage seulement, pour ne rien emprunter au test.
 #     Plus aucune ligne n'est retirée après ce point, donc les indices restent valables.
 set.seed(graine)
-idx_oui <- which(diab$y == "Oui")
-idx_non <- which(diab$y == "Non")
+idx_oui <- which(diab$y == "Yes")
+idx_non <- which(diab$y == "No")
 idx_train <- sort(c(sample(idx_oui, round(0.7 * length(idx_oui))),
                     sample(idx_non, round(0.7 * length(idx_non)))))
 
@@ -123,25 +123,25 @@ codes_manquants <- function(table_id) {
 # Type d'admission
 na_adm <- codes_manquants(ids$admission_type_id)
 diab$admission_type <- with(diab, ifelse(admission_type_id %in% na_adm, NA,
-                        ifelse(admission_type_id == 1, "Urgence",
-                        ifelse(admission_type_id == 2, "Urgent (non vital)",
-                        ifelse(admission_type_id == 3, "Programmée", "Autre")))))
+                        ifelse(admission_type_id == 1, "Emergency",
+                        ifelse(admission_type_id == 2, "Urgent",
+                        ifelse(admission_type_id == 3, "Elective", "Other")))))
 
 # Mode de sortie
 na_dis <- codes_manquants(ids$discharge_disposition_id)
 diab$discharge <- with(diab, ifelse(discharge_disposition_id %in% na_dis, NA,
-                   ifelse(discharge_disposition_id == 1, "Domicile",
-                   ifelse(discharge_disposition_id %in% c(6, 8), "Domicile avec soins",
+                   ifelse(discharge_disposition_id == 1, "Home",
+                   ifelse(discharge_disposition_id %in% c(6, 8), "Home with care",
                    ifelse(discharge_disposition_id %in% c(3, 4, 5, 15, 22, 23, 24, 27, 28, 29, 30),
-                          "Établissement de soins", "Autre")))))
+                          "Care facility", "Other")))))
 
 # Provenance
 na_src <- codes_manquants(ids$admission_source_id)
 diab$admission_source <- with(diab, ifelse(admission_source_id %in% na_src, NA,
-                          ifelse(admission_source_id == 7, "Urgences",
-                          ifelse(admission_source_id %in% c(1, 2, 3), "Adressé par un médecin",
+                          ifelse(admission_source_id == 7, "Emergency room",
+                          ifelse(admission_source_id %in% c(1, 2, 3), "Referral",
                           ifelse(admission_source_id %in% c(4, 5, 6, 10, 18, 22, 25, 26),
-                                 "Transfert", "Autre")))))
+                                 "Transfer", "Other")))))
 
 diab$admission_type_id <- diab$discharge_disposition_id <- diab$admission_source_id <- NULL
 
@@ -149,17 +149,17 @@ diab$admission_type_id <- diab$discharge_disposition_id <- diab$admission_source
 # 6. Diagnostics : regroupement des codes CIM-9 (Strack et al., 2014)
 # -----------------------------------------------------------------------------
 groupe_cim9 <- function(code) {
-  out <- rep("Autre", length(code))
+  out <- rep("Other", length(code))
   out[is.na(code)] <- NA
-  num <- suppressWarnings(as.numeric(code))   # codes V.. et E.. -> NA -> "Autre"
-  out[!is.na(num) & ((num >= 390 & num <= 459) | floor(num) == 785)] <- "Circulatoire"
-  out[!is.na(num) & ((num >= 460 & num <= 519) | floor(num) == 786)] <- "Respiratoire"
-  out[!is.na(num) & ((num >= 520 & num <= 579) | floor(num) == 787)] <- "Digestif"
-  out[!is.na(num) & floor(num) == 250]                               <- "Diabète"
-  out[!is.na(num) & (num >= 800 & num <= 999)]                       <- "Blessure"
-  out[!is.na(num) & (num >= 710 & num <= 739)]                       <- "Musculo-squelettique"
-  out[!is.na(num) & ((num >= 580 & num <= 629) | floor(num) == 788)] <- "Génito-urinaire"
-  out[!is.na(num) & (num >= 140 & num <= 239)]                       <- "Néoplasme"
+  num <- suppressWarnings(as.numeric(code))   # codes V.. et E.. -> NA -> "Other"
+  out[!is.na(num) & ((num >= 390 & num <= 459) | floor(num) == 785)] <- "Circulatory"
+  out[!is.na(num) & ((num >= 460 & num <= 519) | floor(num) == 786)] <- "Respiratory"
+  out[!is.na(num) & ((num >= 520 & num <= 579) | floor(num) == 787)] <- "Digestive"
+  out[!is.na(num) & floor(num) == 250]                               <- "Diabetes"
+  out[!is.na(num) & (num >= 800 & num <= 999)]                       <- "Injury"
+  out[!is.na(num) & (num >= 710 & num <= 739)]                       <- "Musculoskeletal"
+  out[!is.na(num) & ((num >= 580 & num <= 629) | floor(num) == 788)] <- "Genitourinary"
+  out[!is.na(num) & (num >= 140 & num <= 239)]                       <- "Neoplasms"
   out
 }
 for (d in c("diag_1", "diag_2", "diag_3")) {
@@ -179,20 +179,20 @@ cat("\nFamilles de diag_1 :\n"); print(sort(table(diab$diag_1_grp, useNA = "ifan
 diab$age <- factor(diab$age, levels = paste0("[", seq(0, 90, 10), "-", seq(10, 100, 10), ")"),
                    ordered = TRUE)
 
-# Spécialité médicale : on garde les 10 plus fréquentes (dans l'apprentissage), le reste -> "Autre".
+# Spécialité médicale : on garde les 10 plus fréquentes (dans l'apprentissage), le reste -> "Other".
 # Les NA sont conservés (traités à l'étape 1).
 top_spe <- names(sort(table(diab$medical_specialty[idx_train]), decreasing = TRUE))[1:10]   # appris sur l'apprentissage
 diab$medical_specialty <- ifelse(is.na(diab$medical_specialty), NA,
                           ifelse(diab$medical_specialty %in% top_spe,
-                                 diab$medical_specialty, "Autre"))
+                                 diab$medical_specialty, "Other"))
 
-# Analyses : "None" = non mesuré. Ce n'est PAS une valeur manquante mais une
+# Analyses : "None" = non mesuré (modalité gardée telle quelle, en anglais). Ce n'est PAS une valeur manquante mais une
 # information (question secondaire sur l'HbA1c). Dans certaines versions du
 # fichier, "None" est lu comme vide -> on le remet.
 for (v in c("A1Cresult", "max_glu_serum")) {
-  diab[[v]][is.na(diab[[v]]) | diab[[v]] == "None"] <- "Non mesuré"
+  diab[[v]][is.na(diab[[v]])] <- "None"
 }
-diab$A1C_mesure <- factor(ifelse(diab$A1Cresult == "Non mesuré", "Non", "Oui"))
+diab$A1C_tested <- factor(ifelse(diab$A1Cresult == "None", "No", "Yes"))
 
 # -----------------------------------------------------------------------------
 # 8. Médicaments
@@ -230,8 +230,8 @@ for (v in num_vars) diab[[v]] <- as.integer(diab[[v]])
 quali_vars <- setdiff(names(diab), c(num_vars, "encounter_id", "patient_nbr", "age", "y"))
 for (v in quali_vars) diab[[v]] <- factor(diab[[v]])
 # niveaux de référence lisibles
-diab$A1Cresult     <- relevel(diab$A1Cresult, ref = "Non mesuré")
-diab$max_glu_serum <- relevel(diab$max_glu_serum, ref = "Non mesuré")
+diab$A1Cresult     <- relevel(diab$A1Cresult, ref = "None")
+diab$max_glu_serum <- relevel(diab$max_glu_serum, ref = "None")
 
 rownames(diab) <- NULL
 noter("4. Jeu préparé", diab)
@@ -244,13 +244,13 @@ str(diab)
 train <- diab[idx_train, ]
 test  <- diab[-idx_train, ]
 cat("\nApprentissage :", nrow(train), "| Test :", nrow(test), "\n")
-cat("Part de réadmissions < 30 j : train =", round(mean(train$y == "Oui"), 4),
-    "| test =", round(mean(test$y == "Oui"), 4), "\n")
+cat("Part de réadmissions < 30 j : train =", round(mean(train$y == "Yes"), 4),
+    "| test =", round(mean(test$y == "Yes"), 4), "\n")
 
 # Sous-échantillon stratifié de 10 000 patients de l'apprentissage
 set.seed(graine)
 n_sub <- min(10000, nrow(train))
-t_oui <- which(train$y == "Oui"); t_non <- which(train$y == "Non")
+t_oui <- which(train$y == "Yes"); t_non <- which(train$y == "No")
 n_oui <- round(n_sub * length(t_oui) / nrow(train))
 sub10k <- train[sort(c(sample(t_oui, n_oui), sample(t_non, n_sub - n_oui))), ]
 
