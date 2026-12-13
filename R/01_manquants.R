@@ -9,7 +9,7 @@
 #   Data/train_cc.rds, Data/test_cc.rds      stratégie 1 : cas complets
 #   Data/train_na.rds, Data/test_na.rds      stratégie 2 : modalité « Manquant »
 #   Data/train_imp.rds, Data/test_imp.rds    stratégie 3 : imputation par ACM itérative (missMDA)
-#   Data/mice_sub10k.rds                     imputation multiple (mice) sur le sous-échantillon
+#   Data/mice_sub10k.rds                     imputation multiple (mice) sur 3 000 patients
 #
 # Packages : VIM, FactoMineR, missMDA, mice (DescTools si installé, comme dans le TP6)
 # Durée : quelques minutes (imputeMCA sur ~70 000 lignes est l'étape la plus longue).
@@ -50,9 +50,17 @@ cat("\nPatients avec au moins un NA :",
 # 2. Visualisation (comme dans le TP6)
 # -----------------------------------------------------------------------------
 # 2a. Proportions et combinaisons de manquants
-fig("01_aggr.png", 1200, 700)
-res.aggr <- aggr(train[, var_na], numbers = TRUE, sortVars = TRUE, prop = TRUE,
-                 cex.axis = 0.7, gap = 2, ylab = c("Proportion de NA", "Combinaisons"))
+# Noms courts pour que toutes les étiquettes s'affichent
+noms_courts <- c(medical_specialty = "specialite", payer_code = "payeur",
+                 admission_type = "type_adm", admission_source = "source_adm",
+                 discharge = "sortie", race = "race", diag_3_grp = "diag3",
+                 diag_2_grp = "diag2", diag_1_grp = "diag1")
+d_aggr <- train[, var_na]
+names(d_aggr) <- ifelse(names(d_aggr) %in% names(noms_courts), noms_courts[names(d_aggr)], names(d_aggr))
+fig("01_aggr.png", 1300, 750)
+res.aggr <- aggr(d_aggr, numbers = FALSE, sortVars = TRUE, prop = TRUE,
+                 cex.axis = 0.8, gap = 2, oma = c(7, 5, 2, 2),
+                 ylab = c("Proportion de NA", "Combinaisons de NA"))
 dev.off()
 print(res.aggr$missings)
 
@@ -86,10 +94,14 @@ cat("\nV de Cramér entre indicatrices de NA :\n"); print(round(matcram, 2))
 pattern_df <- as.data.frame(lapply(as.data.frame(pattern), function(x)
   factor(ifelse(x, "NA", "obs"))))
 pattern_df <- pattern_df[, sapply(pattern_df, nlevels) == 2, drop = FALSE]
+# Les NA très rares (diag_*, < 2 %) ont des coordonnées extrêmes qui écrasent le
+# graphique : on les met en variables supplémentaires (projetées, sans influencer les axes).
+rares <- which(colMeans(pattern_df == "NA") < 0.02)
 if (ncol(pattern_df) >= 2) {
   set.seed(graine)
   ech <- sample(nrow(pattern_df), min(10000, nrow(pattern_df)))
-  res.mca.pat <- MCA(pattern_df[ech, ], graph = FALSE)
+  res.mca.pat <- MCA(pattern_df[ech, ], graph = FALSE,
+                     quali.sup = if (length(rares) > 0 && length(rares) < ncol(pattern_df) - 1) rares else NULL)
   fig("01_acm_pattern.png", 900, 800)
   print(plot(res.mca.pat, invisible = "ind", title = "ACM du pattern de valeurs manquantes"))
   dev.off()
@@ -205,16 +217,49 @@ cat("\nProportions (%) des modalités : valeurs observées vs valeurs imputées\
 print(compare_imp)
 
 # -----------------------------------------------------------------------------
-# 8. Imputation multiple avec mice (sous-échantillon 10 000, comme au TP6)
+# 8. Sauvegarde des 3 stratégies (avant mice, pour ne rien perdre si on l'interrompt)
+# -----------------------------------------------------------------------------
+saveRDS(train_cc,  file.path(chemin_data, "train_cc.rds"))
+saveRDS(test_cc,   file.path(chemin_data, "test_cc.rds"))
+saveRDS(train_na,  file.path(chemin_data, "train_na.rds"))
+saveRDS(test_na,   file.path(chemin_data, "test_na.rds"))
+saveRDS(train_imp, file.path(chemin_data, "train_imp.rds"))
+saveRDS(test_imp,  file.path(chemin_data, "test_imp.rds"))
+cat("\nJeux des 3 stratégies enregistrés dans", chemin_data, "\n")
+
+# -----------------------------------------------------------------------------
+# 9. Imputation multiple avec mice (sous-échantillon de 3 000 patients)
 # -----------------------------------------------------------------------------
 # Méthode « polyreg » (régression multinomiale) pour les facteurs à plus de
 # 2 modalités. y est incluse ici : en imputation multiple, il est recommandé
 # d'inclure la réponse du modèle d'analyse (sinon les liens sont atténués).
-d_mice <- sub10k[, c("y", vars_mca, "time_in_hospital", "number_inpatient", "num_medications")]
+# mice avec « polyreg » ajuste une régression multinomiale par variable et par
+# itération : avec des facteurs à 10-17 modalités c'est très lent. On l'utilise
+# donc à titre de comparaison sur 3 000 patients, avec 5 itérations, et on limite
+# les prédicteurs (quickpred : seulement les variables assez corrélées).
+set.seed(graine)
+n_mice <- min(3000, nrow(sub10k))
+d_mice <- sub10k[sample(nrow(sub10k), n_mice),
+                 c("y", vars_mca, "time_in_hospital", "number_inpatient", "num_medications")]
 d_mice[] <- lapply(d_mice, function(x) if (is.ordered(x)) factor(as.character(x)) else x)
-res.mice <- mice(d_mice, m = 5, maxit = 10, method = "polyreg", seed = graine, printFlag = FALSE)
+# Âge regroupé : les tranches < 40 ans comptent très peu de patients (et parfois
+# aucun réadmis), ce qui fait exploser les coefficients de la logistique
+# (quasi-séparation : coefficients ~ 12, p ~ 0,97).
+age_num <- as.integer(sub("^\\[(\\d+)-.*$", "\\1", as.character(d_mice$age)))
+d_mice$age <- cut(age_num, breaks = c(-Inf, 40, 60, 80, Inf), right = FALSE,
+                  labels = c("<40", "40-59", "60-79", "80+"))
+pred <- quickpred(d_mice, mincor = 0.05, include = c("y", "age"))
+meth <- make.method(d_mice)
+meth[meth == "polyreg"] <- "polyreg"; meth[meth == "logreg"] <- "logreg"
+t0 <- Sys.time()
+res.mice <- mice(d_mice, m = 5, maxit = 5, method = meth, predictorMatrix = pred,
+                 seed = graine, printFlag = TRUE)
+cat("Durée mice :", round(difftime(Sys.time(), t0, units = "mins"), 1), "min\n")
 # convergence
-fig("01_mice_convergence.png", 1100, 800); print(plot(res.mice)); dev.off()
+# (plot() d'un objet mice fait plusieurs pages : on choisit les variables principales)
+fig("01_mice_convergence.png", 1100, 900)
+print(plot(res.mice, c("medical_specialty", "payer_code", "admission_type", "race")))
+dev.off()
 
 # Analyse sur les 5 jeux imputés + combinaison par les règles de Rubin,
 # comparée à l'analyse en cas complets.
@@ -234,14 +279,8 @@ print(comp, row.names = FALSE)
 cat("n utilisé en cas complets :", nobs(fit_cc), "sur", nrow(d_mice), "\n")
 
 # -----------------------------------------------------------------------------
-# 9. Sauvegarde
+# 10. Sauvegarde des résultats
 # -----------------------------------------------------------------------------
-saveRDS(train_cc,  file.path(chemin_data, "train_cc.rds"))
-saveRDS(test_cc,   file.path(chemin_data, "test_cc.rds"))
-saveRDS(train_na,  file.path(chemin_data, "train_na.rds"))
-saveRDS(test_na,   file.path(chemin_data, "test_na.rds"))
-saveRDS(train_imp, file.path(chemin_data, "train_imp.rds"))
-saveRDS(test_imp,  file.path(chemin_data, "test_imp.rds"))
 saveRDS(res.mice,  file.path(chemin_data, "mice_sub10k.rds"))
 saveRDS(list(taux_na = taux_na, var_na = var_na, cramer = matcram, lien_y = lien_y,
              mar_deviance = sapply(test_mar, `[[`, "deviance_expliquee"),
