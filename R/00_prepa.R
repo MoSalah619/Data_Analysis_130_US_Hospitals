@@ -1,21 +1,31 @@
 ###############################################################################
 # Projet MSDC - Étape 0 : préparation des données
+# Données : UCI Diabetes 130-US hospitals for years 1999-2008 (id 296)
+#
+# À lancer depuis la racine du projet RStudio (là où est le .Rproj).
 # Entrées  : Data/diabetic_data.csv, Data/IDs_mapping.csv
 # Sorties  : Data/diab_prep.rds  (jeu nettoyé complet, NA conservés)
 #            Data/train.rds, Data/test.rds (découpage 70/30 stratifié sur y)
 #            Data/sub10k.rds     (sous-échantillon stratifié de l'apprentissage,
 #                                 pour les méthodes lourdes : ACM, mice, bnlearn...)
 #            Data/prepa_log.rds  (effectifs à chaque étape, pour le mémoire)
+#
+# Uniquement du R de base : aucun package à installer pour cette étape.
 ###############################################################################
 
 rm(list = ls())
 graine <- 2026
 set.seed(graine)
 
-chemin_data <- "Data"
+# Dossier des données : "Data" si on est à la racine du projet,
+# "." si le répertoire de travail est déjà Data/ (cas fréquent dans RStudio).
+chemin_data <- if (file.exists(file.path("Data", "diabetic_data.csv"))) "Data" else "."
 fichier_data <- file.path(chemin_data, "diabetic_data.csv")
 fichier_ids  <- file.path(chemin_data, "IDs_mapping.csv")
-stopifnot(file.exists(fichier_data), file.exists(fichier_ids))
+if (!file.exists(fichier_data) || !file.exists(fichier_ids)) {
+  stop("CSV introuvables. Répertoire de travail actuel : ", getwd(),
+       "\nOuvre le .Rproj (ou Session > Set Working Directory) pour te placer à la racine du projet.")
+}
 
 journal <- data.frame(etape = character(), n_lignes = integer(),
                       n_patients = integer(), stringsAsFactors = FALSE)
@@ -88,6 +98,17 @@ diab$readmitted <- NULL
 cat("\nRéponse y (réadmission < 30 jours) :\n")
 print(table(diab$y)); print(round(prop.table(table(diab$y)), 3))
 
+# 4b. Tirage des indices apprentissage / test (70/30 stratifié sur y) dès
+#     maintenant : les regroupements qui dépendent des fréquences observées
+#     (top 10 des spécialités, médicaments quasi constants) sont appris sur
+#     l'apprentissage seulement, pour ne rien emprunter au test.
+#     Plus aucune ligne n'est retirée après ce point, donc les indices restent valables.
+set.seed(graine)
+idx_oui <- which(diab$y == "Oui")
+idx_non <- which(diab$y == "Non")
+idx_train <- sort(c(sample(idx_oui, round(0.7 * length(idx_oui))),
+                    sample(idx_non, round(0.7 * length(idx_non)))))
+
 # -----------------------------------------------------------------------------
 # 5. Variables d'admission : libellés + regroupements
 # -----------------------------------------------------------------------------
@@ -102,25 +123,25 @@ codes_manquants <- function(table_id) {
 # Type d'admission
 na_adm <- codes_manquants(ids$admission_type_id)
 diab$admission_type <- with(diab, ifelse(admission_type_id %in% na_adm, NA,
-                                         ifelse(admission_type_id == 1, "Urgence",
-                                                ifelse(admission_type_id == 2, "Urgent (non vital)",
-                                                       ifelse(admission_type_id == 3, "Programmée", "Autre")))))
+                        ifelse(admission_type_id == 1, "Urgence",
+                        ifelse(admission_type_id == 2, "Urgent (non vital)",
+                        ifelse(admission_type_id == 3, "Programmée", "Autre")))))
 
 # Mode de sortie
 na_dis <- codes_manquants(ids$discharge_disposition_id)
 diab$discharge <- with(diab, ifelse(discharge_disposition_id %in% na_dis, NA,
-                                    ifelse(discharge_disposition_id == 1, "Domicile",
-                                           ifelse(discharge_disposition_id %in% c(6, 8), "Domicile avec soins",
-                                                  ifelse(discharge_disposition_id %in% c(3, 4, 5, 15, 22, 23, 24, 27, 28, 29, 30),
-                                                         "Établissement de soins", "Autre")))))
+                   ifelse(discharge_disposition_id == 1, "Domicile",
+                   ifelse(discharge_disposition_id %in% c(6, 8), "Domicile avec soins",
+                   ifelse(discharge_disposition_id %in% c(3, 4, 5, 15, 22, 23, 24, 27, 28, 29, 30),
+                          "Établissement de soins", "Autre")))))
 
 # Provenance
 na_src <- codes_manquants(ids$admission_source_id)
 diab$admission_source <- with(diab, ifelse(admission_source_id %in% na_src, NA,
-                                           ifelse(admission_source_id == 7, "Urgences",
-                                                  ifelse(admission_source_id %in% c(1, 2, 3), "Adressé par un médecin",
-                                                         ifelse(admission_source_id %in% c(4, 5, 6, 10, 18, 22, 25, 26),
-                                                                "Transfert", "Autre")))))
+                          ifelse(admission_source_id == 7, "Urgences",
+                          ifelse(admission_source_id %in% c(1, 2, 3), "Adressé par un médecin",
+                          ifelse(admission_source_id %in% c(4, 5, 6, 10, 18, 22, 25, 26),
+                                 "Transfert", "Autre")))))
 
 diab$admission_type_id <- diab$discharge_disposition_id <- diab$admission_source_id <- NULL
 
@@ -158,12 +179,12 @@ cat("\nFamilles de diag_1 :\n"); print(sort(table(diab$diag_1_grp, useNA = "ifan
 diab$age <- factor(diab$age, levels = paste0("[", seq(0, 90, 10), "-", seq(10, 100, 10), ")"),
                    ordered = TRUE)
 
-# Spécialité médicale : on garde les 10 plus fréquentes, le reste -> "Autre".
+# Spécialité médicale : on garde les 10 plus fréquentes (dans l'apprentissage), le reste -> "Autre".
 # Les NA sont conservés (traités à l'étape 1).
-top_spe <- names(sort(table(diab$medical_specialty), decreasing = TRUE))[1:10]
+top_spe <- names(sort(table(diab$medical_specialty[idx_train]), decreasing = TRUE))[1:10]   # appris sur l'apprentissage
 diab$medical_specialty <- ifelse(is.na(diab$medical_specialty), NA,
-                                 ifelse(diab$medical_specialty %in% top_spe,
-                                        diab$medical_specialty, "Autre"))
+                          ifelse(diab$medical_specialty %in% top_spe,
+                                 diab$medical_specialty, "Autre"))
 
 # Analyses : "None" = non mesuré. Ce n'est PAS une valeur manquante mais une
 # information (question secondaire sur l'HbA1c). Dans certaines versions du
@@ -186,7 +207,7 @@ meds <- intersect(meds, names(diab))   # read.csv remplace "-" par "." dans les 
 # Nombre de médicaments dont la dose a changé pendant le séjour
 diab$n_med_change <- rowSums(sapply(diab[meds], function(x) x %in% c("Up", "Down")))
 # Suppression des médicaments quasi constants (> 99 % de "No")
-part_no <- sapply(diab[meds], function(x) mean(x == "No"))
+part_no <- sapply(diab[idx_train, meds], function(x) mean(x == "No"))   # appris sur l'apprentissage
 meds_rares <- names(part_no)[part_no > 0.99]
 cat("\nMédicaments supprimés (> 99 % de 'No') :", meds_rares, "\n")
 diab[meds_rares] <- NULL
@@ -219,11 +240,7 @@ str(diab)
 # -----------------------------------------------------------------------------
 # 10. Découpage apprentissage / test (70/30, stratifié sur y, graine fixe)
 # -----------------------------------------------------------------------------
-set.seed(graine)
-idx_oui <- which(diab$y == "Oui")
-idx_non <- which(diab$y == "Non")
-idx_train <- sort(c(sample(idx_oui, round(0.7 * length(idx_oui))),
-                    sample(idx_non, round(0.7 * length(idx_non)))))
+# (idx_train a été tiré à la section 4b, juste après la création de y)
 train <- diab[idx_train, ]
 test  <- diab[-idx_train, ]
 cat("\nApprentissage :", nrow(train), "| Test :", nrow(test), "\n")
