@@ -155,8 +155,17 @@ cat("\nCas complets : apprentissage", nrow(train_cc), "/", nrow(train),
     sprintf("(%.1f %%)", 100 * mean(cc_train)),
     "| réadmis :", round(100 * mean(train_cc$y == "Yes"), 2), "% contre",
     round(100 * mean(train$y == "Yes"), 2), "% au total\n")
-# Variante raisonnable : supprimer les lignes avec NA SAUF pour payer_code et
-# medical_specialty (trop de NA) qu'on retire alors comme variables.
+# Stratégie 1bis (proche de l'article) : on retire d'abord les VARIABLES avec
+# beaucoup de NA (payer_code, medical_specialty : > 40 %), puis les LIGNES qui
+# ont encore un NA dans les variables restantes (peu nombreuses).
+var_trop_na <- c("payer_code", "medical_specialty")
+var_peu_na  <- setdiff(var_na, var_trop_na)
+cc2_train <- complete.cases(train[, var_peu_na]); cc2_test <- complete.cases(test[, var_peu_na])
+train_cc2 <- train[cc2_train, setdiff(names(train), var_trop_na)]
+test_cc2  <- test[cc2_test,  setdiff(names(test),  var_trop_na)]
+cat("Variables retirées puis cas complets : apprentissage", nrow(train_cc2), "/", nrow(train),
+    sprintf("(%.1f %%)", 100 * mean(cc2_train)),
+    "| réadmis :", round(100 * mean(train_cc2$y == "Yes"), 2), "%\n")
 
 # -----------------------------------------------------------------------------
 # 6. Stratégie 2 : modalité « Manquant »
@@ -221,6 +230,8 @@ print(compare_imp)
 # -----------------------------------------------------------------------------
 saveRDS(train_cc,  file.path(chemin_data, "train_cc.rds"))
 saveRDS(test_cc,   file.path(chemin_data, "test_cc.rds"))
+saveRDS(train_cc2, file.path(chemin_data, "train_cc2.rds"))
+saveRDS(test_cc2,  file.path(chemin_data, "test_cc2.rds"))
 saveRDS(train_na,  file.path(chemin_data, "train_na.rds"))
 saveRDS(test_na,   file.path(chemin_data, "test_na.rds"))
 saveRDS(train_imp, file.path(chemin_data, "train_imp.rds"))
