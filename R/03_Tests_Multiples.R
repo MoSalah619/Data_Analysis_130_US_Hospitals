@@ -2,9 +2,11 @@
 # MSDC - Exploration des données finales
 # =====================================
 
+library(ggplot2)
+
 # Chargement
-train <- readRDS("train_na.rds")
-test <- readRDS("test_na.rds")
+train <- readRDS("Data/train_na.rds")
+test <- readRDS("Data/test_na.rds")
 
 dim(train)
 dim(test)
@@ -278,6 +280,12 @@ print(effets_quanti, row.names = FALSE)
 # Histogrammes des p-values — version épurée
 # ==========================================
 
+#Données pour l'histogramme : p-values brutes et ajustées par BH
+donnees_hist <- rbind(
+  data.frame(p_value = resultats_tests$p_value, Methode = "p-values brutes"),
+  data.frame(p_value = resultats_tests$p_BH, Methode = "p-values ajustées (BH)")
+)
+
 p_hist <- ggplot(
   donnees_hist,
   aes(x = p_value)
@@ -311,7 +319,7 @@ p_hist <- ggplot(
 print(p_hist)
 
 ggsave(
-  "histogrammes_pvalues.pdf",
+  "figures/histogrammes_pvalues.pdf",
   plot = p_hist,
   width = 8,
   height = 3.2,

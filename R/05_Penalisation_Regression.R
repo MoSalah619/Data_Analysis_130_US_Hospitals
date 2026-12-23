@@ -6,7 +6,7 @@
 library(glmnet)
 
 #Chargement
-train <- readRDS("train_na.rds")
+train <- readRDS("Data/train_na.rds")
 
 #Exclusion des variables non utilisées
 exclure <- c(
@@ -83,7 +83,7 @@ cat("Déviance CV minimale :", min(cv_ridge$cvm), "\n")
 plot(cv_ridge)
 
 # Export PDF pour le rapport
-pdf("cv_ridge.pdf", width = 7, height = 4.5)
+pdf("figures/cv_ridge.pdf", width = 7, height = 4.5)
 
 plot(cv_ridge)
 
@@ -124,12 +124,12 @@ cat("Coefficients non nuls (lambda.1se) :",
 # ==========================================
 
 # Courbe de validation croisée
-pdf("cv_lasso.pdf", width = 7, height = 4.5)
+pdf("figures/cv_lasso.pdf", width = 7, height = 4.5)
 plot(cv_lasso)
 dev.off()
 
 #Trajectoires des coefficients
-pdf("trajectoires_lasso.pdf", width = 7, height = 4.5)
+pdf("figures/trajectoires_lasso.pdf", width = 7, height = 4.5)
 
 plot(
   cv_lasso$glmnet.fit,
@@ -243,7 +243,7 @@ print(comparaison_pen, row.names = FALSE)
 # ==========================================
 
 # Export PDF
-pdf("comparaison_alpha.pdf", width = 6, height = 4)
+pdf("figures/comparaison_alpha.pdf", width = 6, height = 4)
 
 plot(
   comparaison_pen$alpha,

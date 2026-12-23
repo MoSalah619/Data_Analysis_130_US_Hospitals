@@ -4,8 +4,8 @@
 # ==========================================
 
 #Chargement des données
-train <- readRDS("train_na.rds")
-test  <- readRDS("test_na.rds")
+train <- readRDS("Data/train_na.rds")
+test  <- readRDS("Data/test_na.rds")
 
 #Variables à exclure des modèles
 exclure <- c(
@@ -489,7 +489,7 @@ print(p_forest)
 
 # Enregistrement
 ggsave(
-  "forest_plot_BIC.pdf",
+  "figures/forest_plot_BIC.pdf",
   plot = p_forest,
   width = 9,
   height = 5,
