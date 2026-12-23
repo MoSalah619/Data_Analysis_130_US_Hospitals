@@ -273,3 +273,47 @@ effets_quanti <- do.call(rbind, lapply(vars_quanti, function(v) {
 effets_quanti[, 2:6] <- round(effets_quanti[, 2:6], 3)
 
 print(effets_quanti, row.names = FALSE)
+
+# ==========================================
+# Histogrammes des p-values — version épurée
+# ==========================================
+
+p_hist <- ggplot(
+  donnees_hist,
+  aes(x = p_value)
+) +
+  geom_histogram(
+    breaks = seq(0, 1, by = 0.05),
+    fill = "#21618C",
+    color = "white"
+  ) +
+  geom_vline(
+    xintercept = 0.05,
+    linetype = "dashed",
+    color = "#C0392B",
+    linewidth = 0.7
+  ) +
+  facet_wrap(~ Methode, nrow = 1) +
+  scale_x_continuous(
+    limits = c(0, 1),
+    breaks = seq(0, 1, 0.2)
+  ) +
+  labs(
+    x = "p-value",
+    y = "Nombre de variables"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    panel.grid.minor = element_blank(),
+    strip.text = element_text(face = "bold")
+  )
+
+print(p_hist)
+
+ggsave(
+  "histogrammes_pvalues.pdf",
+  plot = p_hist,
+  width = 8,
+  height = 3.2,
+  units = "in"
+)
